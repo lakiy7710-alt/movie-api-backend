@@ -3,24 +3,48 @@ import cloudscraper
 from bs4 import BeautifulSoup
 
 app = FastAPI()
-scraper = cloudscraper.create_scraper()
+
+# Cloudscraper Cloudflare bypass karne mein madad karta hai
+scraper = cloudscraper.create_scraper(
+    browser={
+        'browser': 'chrome',
+        'platform': 'windows',
+        'desktop': True
+    }
+)
 
 @app.get("/")
 def home():
-    return {"message": "Movie API is Running!"}
+    return {"message": "Movie API is Running Successfully!"}
 
 @app.get("/search")
 def search_movie(name: str):
-    # Vegamovies ka search URL
-    url = f"https://vegamovies.ngo{name.replace(' ', '+')}"
-    response = scraper.get(url)
-    soup = BeautifulSoup(response.text, 'html.parser')
+    # Vegamovies ka naya working domain (NZ)
+    base_url = "https://vegamovies.nz"
+    search_url = f"{base_url}/?s={name.replace(' ', '+')}"
     
-    results = []
-    # Movies ke titles aur links nikalna
-    for post in soup.find_all('div', class_='content-area'):
-        title = post.find('h2').text if post.find('h2') else "No Title"
-        link = post.find('a')['href'] if post.find('a') else "No Link"
-        results.append({"title": title, "link": link})
+    try:
+        response = scraper.get(search_url)
+        soup = BeautifulSoup(response.text, 'html.parser')
         
-    return {"movies": results}
+        results = []
+        # Vegamovies ke naye structure ke hisaab se scraping
+        for post in soup.find_all('article'):
+            title_tag = post.find('h3') or post.find('h2')
+            link_tag = post.find('a')
+            img_tag = post.find('img')
+
+            if title_tag and link_tag:
+                results.append({
+                    "title": title_tag.text.strip(),
+                    "link": link_tag['href'],
+                    "poster": img_tag['src'] if img_tag else "No Image"
+                })
+        
+        return {
+            "status": "success",
+            "count": len(results),
+            "movies": results
+        }
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
